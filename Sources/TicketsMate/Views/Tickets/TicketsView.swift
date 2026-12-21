@@ -193,7 +193,22 @@ struct TicketsView: View {
     @State private var selectionRevision = UUID()
     @State private var commentDrafts: [Int: CommentDraft] = [:]
     @State private var commentPostErrors: [Int: String] = [:]
-    @State private var newComment = ""
+    /// The comment being typed. It lives in an observable box rather than in
+    /// this view's own state so a keystroke re-renders only the editor: read
+    /// from `body`, every character used to rebuild the whole ticket screen.
+    @State private var commentText = CommentTextBox()
+    /// Whether the comment has any text, changed only when that flips, so the
+    /// Post button and the Draft label update without tracking every key.
+    @State private var commentHasText = false
+
+    private var newComment: String {
+        get { commentText.value }
+        nonmutating set {
+            commentText.value = newValue
+            let hasText = !newValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            if hasText != commentHasText { commentHasText = hasText }
+        }
+    }
     @State private var isCommentSectionExpanded = false
     @State private var scrollToCommentToken = 0
     @State private var isCommentPrivate = false
@@ -2202,7 +2217,7 @@ struct TicketsView: View {
         VStack(alignment: .leading, spacing: 8) {
             Group {
                 CommentTextEditor(
-                    text: $newComment,
+                    text: Binding(get: { commentText.value }, set: { newComment = $0 }),
                     focusRequested: $commentFocused,
                     fontSize: (AppTextStyle.body.basePointSize * CGFloat(AppFontScale.clamp(appFontScale))).rounded(),
                     accessibilityLabel: "Comment",
@@ -2575,7 +2590,7 @@ struct TicketsView: View {
     }
 
     private var hasCommentDraft: Bool {
-        !newComment.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !commentAttachments.isEmpty
+        commentHasText || !commentAttachments.isEmpty
     }
 
     private var activityFeed: some View {
@@ -4039,3 +4054,9 @@ struct TicketColumnResizeHandle: View {
         .environmentObject(AppState())
 }
 #endif
+
+/// Holds the comment text outside `TicketsView`'s state; see `commentText`.
+@Observable
+final class CommentTextBox {
+    var value = ""
+}
